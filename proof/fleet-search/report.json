@@ -259,9 +259,7 @@
       "coldStartS": 25,
       "coldStart": {
         "count": 1,
-        "samplesMs": [
-          614
-        ],
+        "samplesMs": [614],
         "p50Ms": 614,
         "p95Ms": 614,
         "maxMs": 614
@@ -277,9 +275,7 @@
       "projectedInfraUsd": 0.033119,
       "infraRateBasis": "projected-from-measured-container-seconds-plus-do-gb-seconds",
       "fleetMetrics": {
-        "coldStartsMs": [
-          614
-        ]
+        "coldStartsMs": [614]
       },
       "trials": [
         {
@@ -694,11 +690,7 @@
       "coldStartS": 26,
       "coldStart": {
         "count": 3,
-        "samplesMs": [
-          663,
-          680,
-          973
-        ],
+        "samplesMs": [663, 680, 973],
         "p50Ms": 680,
         "p95Ms": 973,
         "maxMs": 973
@@ -723,11 +715,7 @@
         "containerSeconds": 679.1709999999999,
         "reservedUsd": 0.25,
         "settledUsd": 0.08318315999999998,
-        "coldStartsMs": [
-          663,
-          973,
-          680
-        ]
+        "coldStartsMs": [663, 973, 680]
       },
       "trials": [
         {
@@ -1364,14 +1352,7 @@
       "coldStartS": 33,
       "coldStart": {
         "count": 6,
-        "samplesMs": [
-          495,
-          521,
-          718,
-          1162,
-          1221,
-          1270
-        ],
+        "samplesMs": [495, 521, 718, 1162, 1221, 1270],
         "p50Ms": 718,
         "p95Ms": 1270,
         "maxMs": 1270
@@ -1402,14 +1383,7 @@
         "containerSeconds": 9.076,
         "reservedUsd": 0,
         "settledUsd": 0.08271876,
-        "coldStartsMs": [
-          1270,
-          1221,
-          1162,
-          718,
-          495,
-          521
-        ]
+        "coldStartsMs": [1270, 1221, 1162, 718, 495, 521]
       },
       "trials": [
         {

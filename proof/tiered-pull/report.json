@@ -169,14 +169,7 @@
       "coldStartS": 33,
       "coldStart": {
         "count": 6,
-        "samplesMs": [
-          495,
-          521,
-          718,
-          1162,
-          1221,
-          1270
-        ],
+        "samplesMs": [495, 521, 718, 1162, 1221, 1270],
         "p50Ms": 718,
         "p95Ms": 1270,
         "maxMs": 1270
@@ -207,14 +200,7 @@
         "containerSeconds": 9.076,
         "reservedUsd": 0,
         "settledUsd": 0.08271876,
-        "coldStartsMs": [
-          1270,
-          1221,
-          1162,
-          718,
-          495,
-          521
-        ]
+        "coldStartsMs": [1270, 1221, 1162, 718, 495, 521]
       },
       "trials": [
         {
