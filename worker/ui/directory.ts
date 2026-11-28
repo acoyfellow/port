@@ -36,11 +36,15 @@ const howItWorks = html`<section class="blueprint" aria-labelledby="how"><div cl
 )}</ol></section>`;
 
 const fleetCallout = () =>
-  html`<section class="card" style="margin-bottom:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><strong>Running 10 agents at once? Start with our measured fleet winners.</strong><p class="muted" style="margin-top:4px">We tested 6 fleet setups on Cloudflare. Putting a 3-wide queue over Worker isolates beat every baseline at under 1¢ per finished task.</p></div>${linkButton('/benchmarks', { label: 'See the winners →' })}</section>`;
+  html`<section class="card" style="margin-bottom:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><strong>Running 10 agents at once? Start with our measured fleet winners.</strong><p class="muted" style="margin-top:4px">We tested 6 fleet setups on Cloudflare. Putting a 3-wide pull queue with auto-retry over Worker isolates hit 10/10 in 37 container-seconds for 1.3¢ per finished task.</p></div>${linkButton('/benchmarks', { label: 'See the winners →' })}</section>`;
 
 export const homePage = (viewer: Viewer, sort: Sort = { key: '', dir: 'asc' }) =>
   page({
     title: 'Agent infra for your Cloudflare account',
+    description:
+      '26 measured ways to run a coding agent on your own Cloudflare account. Compare setups, inspect diagrams, and deploy with one click.',
+    path: '/',
+    ogImage: '/brand/og.png',
     viewer,
     section: 'home',
     body: html`${howItWorks}${fleetCallout()}<section id="directory"><div class="section-head"><div><h2>Directory</h2><p>Every shape runs stock Pi on your Cloudflare account. Pick one to inspect its architecture and deploy it.</p><details class="cost-note" style="margin-top:6px"><summary style="cursor:pointer">About the scores and costs</summary><p style="margin-top:6px"><strong>Coding eval</strong>: 5 coding tasks graded by hidden tests on Kimi K2.6 (deprecated by Workers AI on 2026-11-20). <strong>10-seat fleet</strong>: 10 concurrent seats on live DeepSeek V4.1 Flash — see <a href="/benchmarks">Fleet setups</a> for details. <strong>AI cost / task</strong> is model spend only (100¢ = $1); * marks older capped runs.</p></details></div></div>${costChart(ENTRIES)}${directoryTable(ENTRIES, sort)}</section></div>`,

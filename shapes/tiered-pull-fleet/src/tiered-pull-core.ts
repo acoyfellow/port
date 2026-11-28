@@ -9,6 +9,7 @@ export type TieredPullConfig = {
   readonly concurrency: number;
   readonly maxBudgetUsd: number;
   readonly worstCasePerSeatUsd: number;
+  readonly maxRetries?: number;
 };
 
 export type SubmitInput = {
@@ -23,6 +24,7 @@ export type SlotAssignment = {
   readonly slot: string;
   readonly payload: unknown;
   readonly startedAt: number;
+  readonly attempt: number;
 };
 
 export type SubmitResult =
@@ -51,6 +53,29 @@ export type CompleteResult =
       readonly reason: 'not-running';
     };
 
+export type FailureResult =
+  | {
+      readonly ok: true;
+      readonly action: 'requeued';
+      readonly attempt: number;
+      readonly next: SlotAssignment | null;
+    }
+  | {
+      readonly ok: true;
+      readonly action: 'reassigned';
+      readonly attempt: number;
+      readonly assignment: SlotAssignment;
+    }
+  | {
+      readonly ok: true;
+      readonly action: 'failed';
+      readonly next: SlotAssignment | null;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: 'not-running';
+    };
+
 export type TieredPullMetrics = {
   readonly concurrency: number;
   readonly admitted: number;
@@ -62,6 +87,8 @@ export type TieredPullMetrics = {
   readonly isolateCommands: number;
   readonly containerCommands: number;
   readonly escalatedSeats: number;
+  readonly retriedSeats: number;
+  readonly totalRetries: number;
   readonly containerSeconds: number;
   readonly reservedUsd: number;
   readonly settledUsd: number;
@@ -77,6 +104,7 @@ type QueuedTask = {
   readonly weight: number;
   readonly payload: unknown;
   readonly order: number;
+  readonly attempt: number;
 };
 
 type SlotEntry = {
@@ -240,8 +268,14 @@ export const classifyIsolateCommand = (command: string): CommandClassification =
   return { tier: 'isolate', reason: sawNodeTest ? 'node-test' : 'isolate-builtin' };
 };
 
+const RETRYABLE_PATTERN = /model_error|rate_limit|429|502|503|504|overloaded|temporarily/i;
+
+export const isRetryableError = (reason: string | undefined): boolean =>
+  typeof reason === 'string' && RETRYABLE_PATTERN.test(reason);
+
 export const createTieredPullCoordinator = (config: TieredPullConfig) => {
   const concurrency = Math.max(0, Math.floor(config.concurrency));
+  const maxRetries = Math.max(0, Math.floor(config.maxRetries ?? 1));
   const slots: SlotEntry[] = [];
   for (let i = 1; i <= concurrency; i += 1) {
     slots.push({ slot: `slot-${i}`, assignment: null });
@@ -251,6 +285,9 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
   const completedAgents = new Set<string>();
   const queue: QueuedTask[] = [];
   const escalatedSeats = new Set<string>();
+  const retriesByAgent = new Map<string, number>();
+  const retriedSeats = new Set<string>();
+  const weightByAgent = new Map<string, number>();
 
   let nextOrder = 0;
   let admitted = 0;
@@ -259,6 +296,7 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
   let totalCommands = 0;
   let isolateCommands = 0;
   let containerCommands = 0;
+  let totalRetries = 0;
   let containerSeconds = 0;
   let reservedUsd = 0;
   let settledUsd = 0;
@@ -318,6 +356,8 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
 
     admitted += 1;
     reservedUsd += config.worstCasePerSeatUsd;
+    const weight = input.weight ?? 0;
+    weightByAgent.set(input.agent, weight);
 
     const idleSlot = findIdleSlot();
     if (idleSlot !== undefined) {
@@ -326,6 +366,7 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
         slot: idleSlot.slot,
         payload: input.payload,
         startedAt: input.nowMs,
+        attempt: 1,
       };
       idleSlot.assignment = assignment;
       runningByAgent.set(input.agent, idleSlot);
@@ -336,9 +377,10 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
     nextOrder += 1;
     queue.push({
       agent: input.agent,
-      weight: input.weight ?? 0,
+      weight,
       payload: input.payload,
       order,
+      attempt: 1,
     });
     return { ok: true, status: 'queued', position: queue.length };
   };
@@ -388,10 +430,70 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
       slot: slotEntry.slot,
       payload: nextTask.payload,
       startedAt: nowMs,
+      attempt: nextTask.attempt,
     };
     slotEntry.assignment = assignment;
     runningByAgent.set(nextTask.agent, slotEntry);
     return { ok: true, next: assignment };
+  };
+
+  const handleFailure = (
+    agent: string,
+    usd: number,
+    reason: string | undefined,
+    nowMs: number,
+  ): FailureResult => {
+    const slotEntry = runningByAgent.get(agent);
+    if (slotEntry === undefined || slotEntry.assignment === null) {
+      return { ok: false, reason: 'not-running' };
+    }
+
+    const retriesUsed = retriesByAgent.get(agent) ?? 0;
+    if (!isRetryableError(reason) || retriesUsed >= maxRetries) {
+      const done = complete(agent, usd, nowMs);
+      if (!done.ok) return done;
+      return { ok: true, action: 'failed', next: done.next };
+    }
+
+    const payload = slotEntry.assignment.payload;
+    const nextAttempt = retriesUsed + 2;
+    retriesByAgent.set(agent, retriesUsed + 1);
+    retriedSeats.add(agent);
+    totalRetries += 1;
+
+    runningByAgent.delete(agent);
+    slotEntry.assignment = null;
+
+    const baseWeight = weightByAgent.get(agent) ?? 0;
+    const order = nextOrder;
+    nextOrder += 1;
+    queue.push({
+      agent,
+      weight: Math.min(baseWeight - 1, -1),
+      payload,
+      order,
+      attempt: nextAttempt,
+    });
+
+    const nextTask = pullNextQueued();
+    if (nextTask === undefined) {
+      return { ok: true, action: 'requeued', attempt: nextAttempt, next: null };
+    }
+
+    const assignment: SlotAssignment = {
+      agent: nextTask.agent,
+      slot: slotEntry.slot,
+      payload: nextTask.payload,
+      startedAt: nowMs,
+      attempt: nextTask.attempt,
+    };
+    slotEntry.assignment = assignment;
+    runningByAgent.set(nextTask.agent, slotEntry);
+
+    if (nextTask.agent === agent) {
+      return { ok: true, action: 'reassigned', attempt: nextAttempt, assignment };
+    }
+    return { ok: true, action: 'requeued', attempt: nextAttempt, next: assignment };
   };
 
   const assignmentOf = (agent: string): AgentAssignmentState => {
@@ -419,6 +521,8 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
     isolateCommands,
     containerCommands,
     escalatedSeats: escalatedSeats.size,
+    retriedSeats: retriedSeats.size,
+    totalRetries,
     containerSeconds,
     reservedUsd,
     settledUsd,
@@ -430,6 +534,7 @@ export const createTieredPullCoordinator = (config: TieredPullConfig) => {
     recordIsolateCommand,
     recordContainerLease,
     complete,
+    handleFailure,
     assignmentOf,
     metrics,
   };

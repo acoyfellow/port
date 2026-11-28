@@ -461,7 +461,7 @@ const EVALS: Readonly<Record<string, EvalAll>> = {
 const FLEET_BENCHES: Readonly<Record<string, FleetBenchEntry>> = {
   'container-per-thread': {
     model: 'workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-    on: '2026-11-25',
+    on: '2026-11-28',
     oneSeat: {
       seats: 1,
       passed: 1,
@@ -490,11 +490,11 @@ const FLEET_BENCHES: Readonly<Record<string, FleetBenchEntry>> = {
       totalUsdPerOk: 0.0097,
       sweptClean: true,
     },
-    onPareto10: false,
+    onPareto10: true,
   },
   'isolate-agents': {
     model: 'workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-    on: '2026-11-25',
+    on: '2026-11-28',
     oneSeat: {
       seats: 1,
       passed: 1,
@@ -527,7 +527,7 @@ const FLEET_BENCHES: Readonly<Record<string, FleetBenchEntry>> = {
   },
   'pull-fleet': {
     model: 'workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-    on: '2026-11-25',
+    on: '2026-11-28',
     oneSeat: {
       seats: 1,
       passed: 1,
@@ -556,11 +556,11 @@ const FLEET_BENCHES: Readonly<Record<string, FleetBenchEntry>> = {
       totalUsdPerOk: 0.0154,
       sweptClean: true,
     },
-    onPareto10: true,
+    onPareto10: false,
   },
   'shared-container': {
     model: 'workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-    on: '2026-11-25',
+    on: '2026-11-28',
     oneSeat: {
       seats: 1,
       passed: 1,
@@ -593,7 +593,7 @@ const FLEET_BENCHES: Readonly<Record<string, FleetBenchEntry>> = {
   },
   'tiered-fleet': {
     model: 'workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-    on: '2026-11-25',
+    on: '2026-11-28',
     oneSeat: {
       seats: 1,
       passed: 0,
@@ -630,7 +630,7 @@ const FLEET_BENCHES: Readonly<Record<string, FleetBenchEntry>> = {
   },
   'tiered-pull-fleet': {
     model: 'workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-    on: '2026-11-25',
+    on: '2026-11-28',
     oneSeat: {
       seats: 1,
       passed: 1,
@@ -649,19 +649,19 @@ const FLEET_BENCHES: Readonly<Record<string, FleetBenchEntry>> = {
     },
     tenSeats: {
       seats: 10,
-      passed: 8,
+      passed: 10,
       attempted: 10,
-      makespanSeconds: 194.2,
-      p50Seconds: 111.4,
-      p95Seconds: 194.2,
-      containerSeconds: 106.6,
-      containerSecondsPerOk: 13.3,
-      aiUsd: 0.0678,
-      projectedInfraUsd: 0.00263,
-      totalUsdPerOk: 0.0088,
+      makespanSeconds: 358.1,
+      p50Seconds: 215.2,
+      p95Seconds: 358.1,
+      containerSeconds: 37.2,
+      containerSecondsPerOk: 3.7,
+      aiUsd: 0.1283,
+      projectedInfraUsd: 0.00337,
+      totalUsdPerOk: 0.0132,
       sweptClean: true,
-      isolateCommands: 48,
-      totalCommands: 57,
+      isolateCommands: 73,
+      totalCommands: 96,
     },
     onPareto10: true,
   },

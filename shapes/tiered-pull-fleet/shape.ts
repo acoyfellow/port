@@ -5,7 +5,7 @@ export const SHAPE: Entry = {
   mark: 'TP',
   name: 'Tiered pull-queue fleet',
   oneLine:
-    'Combines a 3-wide weighted pull queue and budget admission with isolate-first execution and lazy container escalation. Cheapest per accepted task of all 6 tested fleet architectures.',
+    'Combines a 3-wide weighted pull queue, budget admission, and automatic retry on transient model errors with isolate-first execution and lazy container escalation. First tested fleet architecture to hit 10/10 at 10 concurrent seats.',
   stage: 'verified',
   shape:
     'N seats -> Coordinator DO (3-wide pull queue + admission) -> Seat DO (isolate first, lazy container)',
@@ -57,14 +57,15 @@ export const SHAPE: Entry = {
     { from: 'seat', to: 'models', label: 'turn' },
   ],
   strengths: [
-    'Cheapest per accepted task at 10 seats ($0.0088 total/ok): strictly dominates container-per-thread (5/10, $0.0097/ok, 246 s) and shared-container (3/10, $0.0234/ok, 313 s).',
-    '2.5x faster 10-seat makespan (194.2 s vs 482.9 s) and 6.7x fewer container-seconds (106.6 s vs 718.1 s) than pull-fleet; 5 of 10 seats used 0 container-seconds.',
+    'Hit 10/10 (100%) at 10 concurrent seats on DeepSeek V4.1 Flash (358.1 s makespan, $0.0132 total/ok), strictly dominating pull-fleet (9/10, 482.9 s, $0.0154/ok, 718.1 container-s) on every measured axis.',
+    'Used 37.2 total container-seconds across all 10 seats (3.7 s/ok — 19.3x fewer than pull-fleet and 40.6x fewer than container-per-thread); 73/96 commands (76%) stayed in the Worker Loader isolate.',
+    'Automatic Coordinator retry on transient model_error recovered 4 seats (7 retries) without head-of-line blocking, keeping budget reservations exact ($0 reserved on completion) and sweeping 0 leftovers.',
     'Subprocess escalation verified live: python3 -c "print(6 * 7)" lazily leased the container, wrote 42, metered 93.1 s, and swept 0 leftovers.',
   ],
   limits: [
-    'Two seats at 10-seat scale still hit upstream Workers AI model_error (8/10 passed); automatic 1-retry on model_error is not wired into Coordinator yet.',
-    'Single 10-seat run on DeepSeek V4.1 Flash so far; multi-repeat variance not yet measured.',
+    'Single 10-seat v3 run on DeepSeek V4.1 Flash so far; multi-repeat variance not yet measured.',
     'Escalated container calls do not sync files written by container subprocesses back to SQLite.',
+    'Up to 2 automatic retries per seat add ~1–2 min of tail latency when upstream Workers AI bursts return transient model_error.',
   ],
   install: {
     status: 'ready',

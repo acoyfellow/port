@@ -26,8 +26,25 @@ const json = (body: unknown, status = 200) =>
     headers: { 'content-type': 'application/json; charset=utf-8' },
   });
 
+const sitemapXml = () => {
+  const urls = [
+    'https://port.customer0.dev/',
+    'https://port.customer0.dev/benchmarks',
+    'https://port.customer0.dev/fleet',
+    ...ENTRIES.map((entry) => `https://port.customer0.dev/d/${entry.slug}`),
+  ];
+  const body = urls.map((loc) => `<url><loc>${loc}</loc></url>`).join('');
+  return new Response(
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</urlset>`,
+    {
+      headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' },
+    },
+  );
+};
+
 const pageRoute = async (env: Env, request: Request, url: URL): Promise<Response | null> => {
   if (request.method !== 'GET') return null;
+  if (url.pathname === '/sitemap.xml') return sitemapXml();
   const user = await currentUser(env, request);
   const viewer = await viewerOf(env, user);
 

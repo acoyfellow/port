@@ -30,6 +30,8 @@ type TaskPayload = {
 };
 
 const CONCURRENCY = 3;
+const MAX_RETRIES = 2;
+const RETRY_BACKOFF_MS = 2000;
 const MAX_BUDGET_USD = 5;
 const WORST_CASE_PER_SEAT_USD = 0.25;
 const WORKSPACE = '/workspace';
@@ -76,13 +78,19 @@ export class Coordinator extends DurableObject<Env> {
     concurrency: CONCURRENCY,
     maxBudgetUsd: MAX_BUDGET_USD,
     worstCasePerSeatUsd: WORST_CASE_PER_SEAT_USD,
+    maxRetries: MAX_RETRIES,
   });
 
   async submit(agent: string, payload: TaskPayload, weight = 0) {
     const result = this.#state.submit({ agent, weight, payload, nowMs: Date.now() });
     if (result.ok && result.status === 'assigned') {
       const seat = this.env.SEAT.get(this.env.SEAT.idFromName(result.assignment.agent));
-      await seat.startAssigned(result.assignment.agent, result.assignment.slot, payload);
+      await seat.startAssigned(
+        result.assignment.agent,
+        result.assignment.slot,
+        payload,
+        result.assignment.attempt,
+      );
     }
     return result;
   }
@@ -99,9 +107,48 @@ export class Coordinator extends DurableObject<Env> {
     const result = this.#state.complete(agent, usd, Date.now());
     if (result.ok && result.next !== null && isTaskPayload(result.next.payload)) {
       const seat = this.env.SEAT.get(this.env.SEAT.idFromName(result.next.agent));
-      await seat.startAssigned(result.next.agent, result.next.slot, result.next.payload);
+      await seat.startAssigned(result.next.agent, result.next.slot, result.next.payload, result.next.attempt);
     }
     return result;
+  }
+
+  async fail(agent: string, usd: number, reason: string | undefined) {
+    const outcome = this.#state.handleFailure(agent, usd, reason, Date.now());
+    if (!outcome.ok) return { retrying: false, attempt: 0 };
+    if (outcome.action === 'reassigned') {
+      if (isTaskPayload(outcome.assignment.payload)) {
+        const seat = this.env.SEAT.get(this.env.SEAT.idFromName(outcome.assignment.agent));
+        await seat.startAssigned(
+          outcome.assignment.agent,
+          outcome.assignment.slot,
+          outcome.assignment.payload,
+          outcome.assignment.attempt,
+        );
+      }
+      return { retrying: true, attempt: outcome.attempt };
+    }
+    if (outcome.action === 'requeued') {
+      if (outcome.next !== null && isTaskPayload(outcome.next.payload)) {
+        const seat = this.env.SEAT.get(this.env.SEAT.idFromName(outcome.next.agent));
+        await seat.startAssigned(
+          outcome.next.agent,
+          outcome.next.slot,
+          outcome.next.payload,
+          outcome.next.attempt,
+        );
+      }
+      return { retrying: true, attempt: outcome.attempt };
+    }
+    if (outcome.next !== null && isTaskPayload(outcome.next.payload)) {
+      const seat = this.env.SEAT.get(this.env.SEAT.idFromName(outcome.next.agent));
+      await seat.startAssigned(
+        outcome.next.agent,
+        outcome.next.slot,
+        outcome.next.payload,
+        outcome.next.attempt,
+      );
+    }
+    return { retrying: false, attempt: 0 };
   }
 
   assignmentOf(agent: string) {
@@ -183,15 +230,29 @@ export class Seat extends piAgent<Env>({
   environment: (env, ctx) =>
     new TieredPullExecutionEnv(env, ctx.id.toString(), sqliteFileStore(ctx.storage.sql, SEED)),
 }) {
-  async startAssigned(agentName: string, slot: string, payload: TaskPayload) {
+  async startAssigned(agentName: string, slot: string, payload: TaskPayload, attempt = 1) {
+    const requestId = attempt === 1 ? `run:${agentName}` : `run:${agentName}:retry-${attempt}`;
     await this.ctx.storage.put('assigned-slot', slot);
     await this.ctx.storage.put('assigned-name', agentName);
+    await this.ctx.storage.put('assigned-attempt', attempt);
+    await this.ctx.storage.put('assigned-request-id', requestId);
     await this.ctx.storage.put('assigned-notified', false);
-    if (payload.files !== undefined) await this.writeWorkspace(payload.files);
-    return this.submit(payload.prompt, `run:${agentName}`, payload.model);
+    await this.ctx.storage.put('assigned-retrying', attempt > 1);
+    if (attempt === 1 && payload.files !== undefined) await this.writeWorkspace(payload.files);
+    if (attempt > 1) await pause(RETRY_BACKOFF_MS);
+    const prompt =
+      attempt === 1
+        ? payload.prompt
+        : `The previous model turn hit a transient error. Inspect /workspace, finish any remaining work for the original task, and run node --test.\n\nOriginal task:\n${payload.prompt}`;
+    await this.submit(prompt, requestId, payload.model);
+    await this.ctx.storage.put('assigned-retrying', false);
+    return requestId;
   }
 
-  async pollStatus(requestId: string) {
+  async pollStatus(defaultRequestId: string) {
+    const retrying = await this.ctx.storage.get<boolean>('assigned-retrying');
+    if (retrying === true) return { status: 'running', retrying: true, usd: 0, tokens: 0 };
+    const requestId = (await this.ctx.storage.get<string>('assigned-request-id')) ?? defaultRequestId;
     const reply = await this.status(requestId, '');
     if (reply.status !== 'running') {
       const notified = await this.ctx.storage.get<boolean>('assigned-notified');
@@ -200,7 +261,20 @@ export class Seat extends piAgent<Env>({
         const name = await this.ctx.storage.get<string>('assigned-name');
         if (name !== undefined) {
           const coord = this.env.COORDINATOR.get(this.env.COORDINATOR.idFromName(FLEET_NAME));
-          await coord.complete(name, reply.usd);
+          if (reply.status === 'unanswered') {
+            const outcome = await coord.fail(name, reply.usd, reply.reason);
+            if (outcome.retrying) {
+              return {
+                status: 'running',
+                retrying: true,
+                attempt: outcome.attempt,
+                usd: reply.usd,
+                tokens: reply.tokens,
+              };
+            }
+          } else {
+            await coord.complete(name, reply.usd);
+          }
         }
       }
     }

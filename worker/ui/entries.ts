@@ -93,6 +93,9 @@ const sourceLinks = (entry: Entry) =>
 export const entryPage = (viewer: Viewer, entry: Entry) =>
   page({
     title: entry.name,
+    description: entry.oneLine,
+    path: `/d/${entry.slug}`,
+    ogImage: entry.fleetBench === undefined ? '/brand/og.png' : '/brand/og-benchmarks.png',
     viewer,
     section: 'home',
     crumbs: [{ label: 'Directory', href: '/' }, { label: entry.name }],

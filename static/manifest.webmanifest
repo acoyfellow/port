@@ -1,11 +1,13 @@
 {
+  "id": "/",
   "name": "port · agent infra for your Cloudflare account",
   "short_name": "port",
-  "description": "Install agent infra on your own Cloudflare account. Preview it, keep it, or tear it down.",
+  "description": "26 ways to run a coding agent on your own Cloudflare account. Measured with hidden tests, one-click deploy, clean teardown.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#141416",
-  "theme_color": "#141416",
+  "background_color": "#1e1446",
+  "theme_color": "#1e1446",
   "icons": [
     { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

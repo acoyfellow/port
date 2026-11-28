@@ -22,8 +22,8 @@ const LABEL: Record<string, string> = {
 };
 
 const VERDICT: Record<string, string> = {
-  'tiered-pull-fleet': 'Best all-around · cheapest & fast',
-  'pull-fleet': 'Highest reliability at 10 seats',
+  'tiered-pull-fleet': 'Winner · 10/10, 37s box time, auto-retry',
+  'pull-fleet': 'Always-on 3-box pool · full Linux every turn',
   'container-per-thread': '10 separate boxes · heavy infra',
   'shared-container': '1 box · throttled under burst',
   'isolate-agents': 'Instant · no Linux tools',
@@ -48,17 +48,20 @@ const heroSection = () => {
   const iso = runOf('isolate-agents', 1);
   const picks = [
     {
-      num: '01 · BEST ALL-AROUND',
+      num: '01 · OVERALL WINNER',
       slug: 'tiered-pull-fleet',
       title: 'Tiered pull-queue fleet',
-      big: tp === undefined ? '0.9¢' : cents(tp.totalUsdPerOk ?? 0),
-      sub: tp === undefined ? 'PER FINISHED TASK' : `PER TASK · ${tp.passed}/${tp.attempted} AT 10 SEATS`,
-      foot: '3-WIDE QUEUE · ISOLATE FIRST · LAZY BOX',
+      big: tp === undefined ? '10/10' : `${tp.passed}/${tp.attempted}`,
+      sub:
+        tp === undefined
+          ? '1.3¢ / TASK · 37S BOX TIME'
+          : `${cents(tp.totalUsdPerOk ?? 0)} / TASK · ${Math.round(tp.containerSeconds)}S BOX TIME`,
+      foot: '3-WIDE QUEUE · AUTO-RETRY · LAZY BOX',
       blurb:
-        'Runs 3 agents at a time in instant isolates and spins up a container only when a task needs Python or git. 2.5x faster and 6.7x less container time.',
+        'Runs 3 agents at a time in instant isolates, retries transient model errors automatically, and leases a container only for Python or git. 19x less container time than always-on boxes.',
     },
     {
-      num: '02 · HIGHEST PASS RATE',
+      num: '02 · FULL LINUX ALWAYS ON',
       slug: 'pull-fleet',
       title: 'Pull-queue warm vessels',
       big: pf === undefined ? '9/10' : `${pf.passed}/${pf.attempted}`,
@@ -101,14 +104,14 @@ const scoreboardSection = () => {
 };
 
 const takeawaysSection = () =>
-  html`<div class="grid"><section class="card"><h2>1. Put a queue in front of your agents</h2><p class="muted" style="margin-top:6px">Firing 10 agents at once without a queue lost <strong>50–80% of runs</strong> to model rate limits. Capping active concurrency to 3 with a pull queue lifted reliability to <strong>80–90%</strong>.</p></section><section class="card"><h2>2. Skip containers until you need Linux</h2><p class="muted" style="margin-top:6px">Running TypeScript tests in Worker Loader isolates kept <strong>84% of commands</strong> off containers, cutting container time <strong>6.7x</strong> and making 10-seat runs <strong>2.5x faster</strong>.</p></section><section class="card"><h2>3. Escalate to Linux on demand</h2><p class="muted" style="margin-top:6px">When a task asked <code>tiered-pull-fleet</code> to run <code>python3</code>, it automatically leased a container, returned <code>42</code>, and cleaned up with <strong>0 resources left behind</strong>.</p></section></div>`;
+  html`<div class="grid"><section class="card"><h2>1. Put a queue + retry in front of your agents</h2><p class="muted" style="margin-top:6px">Firing 10 agents at once without a queue lost <strong>50–80% of runs</strong> to model rate limits. Capping concurrency to 3 and retrying transient <code>model_error</code> turns lifted pass rate to <strong>10/10 (100%)</strong>.</p></section><section class="card"><h2>2. Skip containers until you need Linux</h2><p class="muted" style="margin-top:6px">Running TypeScript tests in Worker Loader isolates kept <strong>76% of commands</strong> off containers — just <strong>37.2 container-seconds</strong> across all 10 seats (19x fewer than warm boxes, 40x fewer than box-per-agent).</p></section><section class="card"><h2>3. Escalate to Linux on demand</h2><p class="muted" style="margin-top:6px">When a task asked <code>tiered-pull-fleet</code> to run <code>python3</code>, it automatically leased a container, returned <code>42</code>, and cleaned up with <strong>0 resources left behind</strong>.</p></section></div>`;
 
 const behindTheNumbers = () => {
   const spend = FLEET_BENCH.spend;
   const tpSpend = FLEET_BENCH.tieredPullSpend;
   const cal = FLEET_BENCH.calibration;
   const esc = FLEET_BENCH.escalation;
-  return html`<details class="card"><summary style="cursor:pointer;font-weight:600">Behind the numbers, spend ledger &amp; what’s still in progress (${FLEET_BENCH.drafts.length + 1} drafts not yet shipped)</summary><div class="stack" style="margin-top:16px"><div class="grid"><div><h3>Method &amp; limits</h3><ul class="muted" style="margin-top:6px"><li><strong>Model:</strong> <code>${FLEET_BENCH.model}</code> (Workers AI deprecated Kimi K2.6 / K2.7-code / GLM-5.3-flash on 2026-11-20).</li><li><strong>Container seconds:</strong> measured inside the Coordinator DO (<code>tiered-pull-fleet</code> 106.6 s vs <code>pull-fleet</code> 718.1 s vs <code>container-per-thread</code> 1,510.0 s).</li><li><strong>Single 10-seat pass:</strong> error bars need multi-repeat runs; auto-retry on <code>model_error</code> is the next polish item.</li>${
+  return html`<details class="card"><summary style="cursor:pointer;font-weight:600">Behind the numbers, spend ledger &amp; what’s still in progress (${FLEET_BENCH.drafts.length + 1} drafts not yet shipped)</summary><div class="stack" style="margin-top:16px"><div class="grid"><div><h3>Method &amp; limits</h3><ul class="muted" style="margin-top:6px"><li><strong>Model:</strong> <code>${FLEET_BENCH.model}</code> (Workers AI deprecated Kimi K2.6 / K2.7-code / GLM-5.3-flash on 2026-11-20).</li><li><strong>Container seconds:</strong> measured inside the Coordinator DO (<code>tiered-pull-fleet</code> 37.2 s vs <code>pull-fleet</code> 718.1 s vs <code>container-per-thread</code> 1,510.0 s).</li><li><strong>Auto-retry:</strong> Coordinator retries transient <code>model_error</code> / 429 / 5xx turns up to 2 times behind fresh queued seats; recovered 4 seats (7 retries) in the 10/10 run.</li>${
     esc === null
       ? ''
       : html`<li><strong>Subprocess check:</strong> <code>python3 -c "print(6 * 7)"</code> wrote <code>${esc.answer}</code> (${esc.containerSeconds} container-s, 0 leftovers).</li>`
@@ -124,6 +127,10 @@ const behindTheNumbers = () => {
 export const benchmarksPage = (viewer: Viewer) =>
   page({
     title: 'Measured fleet setups',
+    description:
+      'We ran 6 agent setups with 10 coding agents at once on Cloudflare. Compare pass rate, time, and cost per finished task, then deploy any setup to your account.',
+    path: '/benchmarks',
+    ogImage: '/brand/og-benchmarks.png',
     viewer,
     section: 'benchmarks',
     crumbs: [{ label: 'Directory', href: '/' }, { label: 'Fleet setups' }],
