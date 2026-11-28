@@ -2,7 +2,9 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { RemoteHttpEnv } from './http-env.ts';
 
 const BOX_PORT = 8080;
-const BOOT_TRIES = 90;
+const BOOT_TRIES = 450;
+const BOOT_POLL_MS = 200;
+const COLD_STARTS_KEY = 'box-cold-starts-ms';
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -32,7 +34,9 @@ const started = async (ctx: DurableObjectState, options: ContainerOptions) => {
       throw new Error('Container lifetime exhausted');
     }
   }
-  if (!container.running)
+  const cold = !container.running;
+  const bootStarted = Date.now();
+  if (cold)
     container.start({
       enableInternet: options.internet,
       ...(options.env === undefined ? {} : { env: options.env }),
@@ -41,12 +45,22 @@ const started = async (ctx: DurableObjectState, options: ContainerOptions) => {
   let last = '';
   for (let attempt = 0; attempt < BOOT_TRIES; attempt++) {
     const reply = await port.fetch('http://box/').catch((error: unknown) => String(error));
-    if (typeof reply !== 'string' && reply.ok) return port;
+    if (typeof reply !== 'string' && reply.ok) {
+      if (cold) {
+        const elapsed = Math.max(1, Date.now() - bootStarted);
+        const prior = (await ctx.storage.get<readonly number[]>(COLD_STARTS_KEY)) ?? [];
+        await ctx.storage.put(COLD_STARTS_KEY, [...prior, elapsed]);
+      }
+      return port;
+    }
     last = typeof reply === 'string' ? reply : `HTTP ${reply.status}`;
-    await pause(1000);
+    await pause(BOOT_POLL_MS);
   }
   throw new Error(`the container env server never answered: ${last}`);
 };
+
+export const coldStartsOf = async (ctx: DurableObjectState): Promise<readonly number[]> =>
+  (await ctx.storage.get<readonly number[]>(COLD_STARTS_KEY)) ?? [];
 
 export const containerEnv = (ctx: DurableObjectState, id: string, options: ContainerOptions) =>
   new RemoteHttpEnv({

@@ -51,22 +51,60 @@ export const buildFleetReport = async (triage = null) => {
   const outJson = join(root, 'proof', 'fleet-search', 'report.json');
   writeFileSync(outJson, `${JSON.stringify(report, null, 2)}\n`);
 
+  const runByKey = new Map(runs.map((run) => [`${run.slug}:${run.seats}`, run]));
+  const fmtMs = (ms) => (typeof ms === 'number' && Number.isFinite(ms) ? `${(ms / 1000).toFixed(2)} s` : '—');
   const rows = report.summaries
     .slice()
     .sort((a, b) => a.seats - b.seats || b.passRate - a.passRate || a.makespanMs - b.makespanMs)
-    .map(
-      (r) =>
-        `| ${r.slug} | ${r.seats} | ${r.passed}/${r.attempted} | ${(r.makespanMs / 1000).toFixed(1)} s | ${(r.p50Ms / 1000).toFixed(1)} s | ${(r.p95Ms / 1000).toFixed(1)} s | ${r.containerSeconds.toFixed(1)} s | $${r.aiUsd.toFixed(4)} | $${r.projectedInfraUsd.toFixed(5)} |`,
-    );
+    .map((r) => {
+      const raw = runByKey.get(`${r.slug}:${r.seats}`);
+      const cs = raw?.coldStart;
+      const csCell = cs && cs.count > 0 ? `${fmtMs(cs.p50Ms)} / ${fmtMs(cs.p95Ms)} (n=${cs.count})` : '—';
+      const retries = raw?.retries?.totalRetries ?? raw?.fleetMetrics?.totalRetries ?? 0;
+      const boxPerOk = r.passed > 0 ? `${(r.containerSeconds / r.passed).toFixed(1)} s` : '—';
+      return `| ${r.slug} | ${r.seats} | ${r.passed}/${r.attempted} | ${(r.makespanMs / 1000).toFixed(1)} s | ${(r.p50Ms / 1000).toFixed(1)} s | ${(r.p95Ms / 1000).toFixed(1)} s | ${csCell} | ${retries} | ${r.containerSeconds.toFixed(1)} s (${boxPerOk}/ok) | $${r.aiUsd.toFixed(4)} | $${r.projectedInfraUsd.toFixed(5)} |`;
+    });
+
+  const failedRows = runs
+    .filter((run) => run.seats === 10)
+    .sort((a, b) => a.slug.localeCompare(b.slug))
+    .map((run) => {
+      const failed = run.trials.filter((t) => !t.passed);
+      const list =
+        failed.length === 0
+          ? 'none (10/10 passed)'
+          : failed.map((t) => `\`${t.task}\` (${t.reason || 'failed'})`).join(', ');
+      return `| ${run.slug} | ${failed.length}/${run.trials.length} | ${list} |`;
+    });
+
+  const coldStartRows = runs
+    .filter((run) => run.seats === 10 && (run.coldStart?.count ?? 0) > 0)
+    .sort((a, b) => a.slug.localeCompare(b.slug))
+    .map((run) => {
+      const cs = run.coldStart;
+      return `| ${run.slug} | ${cs.count} | ${fmtMs(cs.p50Ms)} | ${fmtMs(cs.p95Ms)} | ${fmtMs(cs.maxMs)} | ${cs.samplesMs.map((v) => `${(v / 1000).toFixed(2)}s`).join(', ')} |`;
+    });
 
   const md = [
     '# Fleet Architecture Search — Measured Results',
     '',
     `Model: \`${report.model}\` on Cloudflare Customer 0.`,
     '',
-    '| Shape | Seats | Passed | Makespan | p50 | p95 | Container-s | AI USD | Projected Infra USD |',
-    '|---|---:|---:|---:|---:|---:|---:|---:|---:|',
+    '| Shape | Seats | Passed | Makespan | Seat p50 | Seat p95 | Cold start p50 / p95 | Retries | Container-s | AI USD | Projected Infra USD |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
     ...rows,
+    '',
+    '## Container Cold-Start Distribution (10-seat runs)',
+    '',
+    '| Shape | Boots (n) | p50 | p95 | Max | Samples |',
+    '|---|---:|---:|---:|---:|---|',
+    ...(coldStartRows.length > 0 ? coldStartRows : ['| — | 0 | — | — | — | no cold starts recorded |']),
+    '',
+    '## Failed-Task List (10-seat runs)',
+    '',
+    '| Shape | Failed | Tasks & Reasons |',
+    '|---|---:|---|',
+    ...failedRows,
     '',
     '## 4-Line Spend Ledger',
     '',

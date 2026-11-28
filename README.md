@@ -9,16 +9,16 @@
 
 We ran 6 fleet architectures with **10 concurrent coding agents** (2× each of 5 real TypeScript tasks graded by hidden tests) on Workers AI (`deepseek-v4.1-flash-1017`). Every run was swept to **0 leftover resources**.
 
-| Setup | 10-seat passed | Total time | Container-seconds | Cost / finished task |
-|---|---:|---:|---:|---:|
-| **`tiered-pull-fleet`** (3-wide queue + auto-retry + isolate first + lazy box) | **10/10 (100%)** | **6.0 min** | **37.2 s** | **1.3¢** |
-| **`pull-fleet`** (3 warm containers + weighted pull queue) | 9/10 (90%) | 8.0 min | 718.1 s | 1.5¢ |
-| `container-per-thread` (10 separate containers at once) | 5/10 (50%) | 4.1 min | 1,510.0 s | 1.0¢ |
-| `shared-container` (1 shared box, unthrottled) | 3/10 (30%) | 5.2 min | 312.6 s | 2.3¢ |
-| `isolate-agents` (10 isolates, unthrottled) | 2/10 (20%) | 1.1 min | 0.0 s | 1.5¢ |
-| `tiered-fleet` (isolate first + lazy box, no queue) | 1/10 (10%) | 5.1 min | 11.1 s | 5.0¢ |
+| Setup | 10-seat passed | Box-s / ok | Cold start p50 / p95 | Retries | Cost / finished task |
+|---|---:|---:|---:|---:|---:|
+| **`tiered-pull-fleet`** (3-wide queue + auto-retry + isolate first + lazy box) | **9/10 (90%)** *(19/20 over 2 runs)* | **1.0 s** (9.1 s total) | **0.72 s / 1.27 s** (n=6) | 6 (4 seats) | **0.9¢** |
+| **`pull-fleet`** (3 warm containers + weighted pull queue) | 7/10 (70%) *(16/20 over 2 runs)* | 97.0 s (679.2 s total) | 0.68 s / 0.97 s (n=3) | 0 | 1.3¢ |
+| `container-per-thread` (10 separate containers at once) | 7/10 (70%) | 506.4 s (3,545.0 s total) | 0.61 s (n=1) | 0 | 1.5¢ |
+| `shared-container` (1 shared box, unthrottled) | 3/10 (30%) | 104.2 s (312.6 s total) | — | 0 | 2.3¢ |
+| `isolate-agents` (10 isolates, unthrottled) | 2/10 (20%) | 0.0 s | — | 0 | 1.5¢ |
+| `tiered-fleet` (isolate first + lazy box, no queue) | 1/10 (10%) | 11.1 s | — | 0 | 5.0¢ |
 
-Full numbers, Pareto frontiers, escalation proof (`python3` → `42`), and spend accounting live in [`proof/fleet-search/FRONTIER.md`](proof/fleet-search/FRONTIER.md).
+Full numbers, container cold-start samples, per-task failure list, escalation proof (`python3` → `42`), and spend accounting live in [`proof/fleet-search/FRONTIER.md`](proof/fleet-search/FRONTIER.md) and [`proof/fleet-search/report.json`](proof/fleet-search/report.json).
 
 ## What a shape is
 

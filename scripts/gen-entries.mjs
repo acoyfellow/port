@@ -126,6 +126,25 @@ const toFleetBenchRun = (run) => {
     projectedInfraUsd: Number(run.projectedInfraUsd.toFixed(5)),
     totalUsdPerOk: passed > 0 ? Number((totalUsd / passed).toFixed(4)) : null,
     sweptClean: run.sweep?.leftovers === 0 && run.sweep?.errors === 0,
+    retryCount: run.retries?.totalRetries ?? run.fleetMetrics?.totalRetries ?? 0,
+    retriedSeats: run.retries?.retriedSeats ?? run.fleetMetrics?.retriedSeats ?? 0,
+    coldStart:
+      run.coldStart && typeof run.coldStart.count === 'number' && run.coldStart.count > 0
+        ? {
+            count: run.coldStart.count,
+            samplesMs: run.coldStart.samplesMs,
+            p50Ms: run.coldStart.p50Ms,
+            p95Ms: run.coldStart.p95Ms,
+            maxMs: run.coldStart.maxMs,
+          }
+        : null,
+    failedTasks: run.trials
+      .filter((trial) => trial.passed !== true)
+      .map((trial) => ({
+        seat: trial.seat,
+        task: trial.task,
+        reason: trial.reason || `hidden ${trial.hiddenPassed}/${trial.hiddenTotal}`,
+      })),
     ...(typeof run.fleetMetrics?.isolateCommands === 'number'
       ? {
           isolateCommands: run.fleetMetrics.isolateCommands,

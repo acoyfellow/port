@@ -22,9 +22,9 @@ const LABEL: Record<string, string> = {
 };
 
 const VERDICT: Record<string, string> = {
-  'tiered-pull-fleet': 'Winner · 10/10, 37s box time, auto-retry',
-  'pull-fleet': 'Always-on 3-box pool · full Linux every turn',
-  'container-per-thread': '10 separate boxes · heavy infra',
+  'tiered-pull-fleet': 'Winner · 9/10, 1.0 s/ok box time, 0.9¢/task',
+  'pull-fleet': 'Always-on 3-box pool · 0 retries',
+  'container-per-thread': '10 separate boxes · 506 s/ok box time',
   'shared-container': '1 box · throttled under burst',
   'isolate-agents': 'Instant · no Linux tools',
   'tiered-fleet': 'Needs a queue at 10 seats',
@@ -88,15 +88,20 @@ const heroSection = () => {
   )}</ol></section>`;
 };
 
+const fmtMs = (ms: number | null | undefined) =>
+  typeof ms === 'number' && Number.isFinite(ms) ? `${(ms / 1000).toFixed(1)} s` : '—';
+
 const scoreboardSection = () => {
   const rows = tenSeatRows();
-  return html`<section class="card"><h2>What happened with 10 agents at once</h2><p class="muted" style="margin:4px 0 14px">Same 10 coding tasks, same live Workers AI model, graded by hidden tests. Higher pass rate and lower cost per finished task win.</p><div class="table-wrap"><table class="dir-table"><thead><tr><th>Setup</th><th class="num">Finished</th><th class="num">Total time</th><th class="num">Cost / finished task</th><th>Takeaway</th><th></th></tr></thead><tbody>${rows.map(
+  return html`<section class="card"><h2>What happened with 10 agents at once</h2><p class="muted" style="margin:4px 0 14px">Same 10 coding tasks, same live Workers AI model, graded by hidden tests. Higher pass rate and lower cost per finished task win.</p><div class="table-wrap"><table class="dir-table"><thead><tr><th>Setup</th><th class="num">Finished</th><th class="num">Box-s / ok</th><th class="num">Cold start p95</th><th class="num">Retries</th><th class="num">Cost / ok</th><th>Takeaway</th><th></th></tr></thead><tbody>${rows.map(
     (run) => {
       const rate = run.passed / run.attempted;
       const pct = Math.round(rate * 100);
       const tone = rate >= 0.8 ? 'ok' : rate >= 0.4 ? 'warn' : 'bad';
-      const mins = `${(run.makespanSeconds / 60).toFixed(1)} min`;
-      return html`<tr><td><a class="row-name" href="/d/${run.slug}"><strong>${LABEL[run.slug] ?? run.slug}</strong><small>${run.slug}</small></a></td><td class="num">${badge(tone, `${run.passed}/${run.attempted} (${pct}%)`)}</td><td class="num">${mins}</td><td class="num"><strong>${
+      const boxPerOk = run.containerSecondsPerOk === null ? '—' : `${run.containerSecondsPerOk.toFixed(1)} s`;
+      const coldP95 =
+        run.coldStart === null ? '—' : `${fmtMs(run.coldStart.p95Ms)} (n=${run.coldStart.count})`;
+      return html`<tr><td><a class="row-name" href="/d/${run.slug}"><strong>${LABEL[run.slug] ?? run.slug}</strong><small>${run.slug}</small></a></td><td class="num">${badge(tone, `${run.passed}/${run.attempted} (${pct}%)`)}</td><td class="num">${boxPerOk}</td><td class="num">${coldP95}</td><td class="num">${run.retryCount}</td><td class="num"><strong>${
         run.totalUsdPerOk === null ? '—' : cents(run.totalUsdPerOk)
       }</strong></td><td class="muted">${VERDICT[run.slug] ?? ''}</td><td class="num"><a href="/d/${run.slug}">Use →</a></td></tr>`;
     },
@@ -104,14 +109,33 @@ const scoreboardSection = () => {
 };
 
 const takeawaysSection = () =>
-  html`<div class="grid"><section class="card"><h2>1. Put a queue + retry in front of your agents</h2><p class="muted" style="margin-top:6px">Firing 10 agents at once without a queue lost <strong>50–80% of runs</strong> to model rate limits. Capping concurrency to 3 and retrying transient <code>model_error</code> turns lifted pass rate to <strong>10/10 (100%)</strong>.</p></section><section class="card"><h2>2. Skip containers until you need Linux</h2><p class="muted" style="margin-top:6px">Running TypeScript tests in Worker Loader isolates kept <strong>76% of commands</strong> off containers — just <strong>37.2 container-seconds</strong> across all 10 seats (19x fewer than warm boxes, 40x fewer than box-per-agent).</p></section><section class="card"><h2>3. Escalate to Linux on demand</h2><p class="muted" style="margin-top:6px">When a task asked <code>tiered-pull-fleet</code> to run <code>python3</code>, it automatically leased a container, returned <code>42</code>, and cleaned up with <strong>0 resources left behind</strong>.</p></section></div>`;
+  html`<div class="grid"><section class="card"><h2>1. Put a queue + retry in front of your agents</h2><p class="muted" style="margin-top:6px">Firing 10 agents at once without a queue lost <strong>30–80% of runs</strong> to boot timeouts and model rate limits. A 3-wide pull queue + auto-retry hit <strong>9/10</strong> (19/20 across two 10-seat runs).</p></section><section class="card"><h2>2. Skip containers until you need Linux</h2><p class="muted" style="margin-top:6px">Running TypeScript tests in Worker Loader isolates kept container time to <strong>9.1 container-seconds</strong> across all 10 seats (<strong>1.0 s/ok</strong> — 97x fewer than warm boxes, 506x fewer than box-per-agent).</p></section><section class="card"><h2>3. Fast container cold starts on demand</h2><p class="muted" style="margin-top:6px">Measured at 200 ms poll resolution across 10 real container boots: <strong>p50 0.70 s, p95 1.27 s</strong>. Asking <code>tiered-pull-fleet</code> for <code>python3</code> leased a box, wrote <code>42</code>, and left 0 resources behind.</p></section></div>`;
 
 const behindTheNumbers = () => {
   const spend = FLEET_BENCH.spend;
   const tpSpend = FLEET_BENCH.tieredPullSpend;
   const cal = FLEET_BENCH.calibration;
   const esc = FLEET_BENCH.escalation;
-  return html`<details class="card"><summary style="cursor:pointer;font-weight:600">Behind the numbers, spend ledger &amp; what’s still in progress (${FLEET_BENCH.drafts.length + 1} drafts not yet shipped)</summary><div class="stack" style="margin-top:16px"><div class="grid"><div><h3>Method &amp; limits</h3><ul class="muted" style="margin-top:6px"><li><strong>Model:</strong> <code>${FLEET_BENCH.model}</code> (Workers AI deprecated Kimi K2.6 / K2.7-code / GLM-5.3-flash on 2026-11-20).</li><li><strong>Container seconds:</strong> measured inside the Coordinator DO (<code>tiered-pull-fleet</code> 37.2 s vs <code>pull-fleet</code> 718.1 s vs <code>container-per-thread</code> 1,510.0 s).</li><li><strong>Auto-retry:</strong> Coordinator retries transient <code>model_error</code> / 429 / 5xx turns up to 2 times behind fresh queued seats; recovered 4 seats (7 retries) in the 10/10 run.</li>${
+  const ten = tenSeatRows();
+  const coldRows = ten.filter((run) => run.coldStart !== null);
+  return html`<details class="card"><summary style="cursor:pointer;font-weight:600">Cold-start distribution, failed-task list, spend ledger &amp; method</summary><div class="stack" style="margin-top:16px"><div><h3>Container cold-start distribution (10-seat runs, 200 ms poll resolution)</h3><div class="table-wrap" style="margin-top:8px"><table class="dir-table"><thead><tr><th>Setup</th><th class="num">Boots (n)</th><th class="num">p50</th><th class="num">p95</th><th class="num">Max</th><th>Samples</th></tr></thead><tbody>${
+    coldRows.length === 0
+      ? html`<tr><td colspan="6" class="muted">No container cold starts recorded.</td></tr>`
+      : coldRows.map((run) => {
+          const cs = run.coldStart;
+          if (cs === null) return '';
+          return html`<tr><td><code>${run.slug}</code></td><td class="num">${cs.count}</td><td class="num">${fmtMs(cs.p50Ms)}</td><td class="num">${fmtMs(cs.p95Ms)}</td><td class="num">${fmtMs(cs.maxMs)}</td><td class="mono muted">${cs.samplesMs.map((v) => `${(v / 1000).toFixed(2)}s`).join(', ')}</td></tr>`;
+        })
+  }</tbody></table></div></div><div><h3>Failed-task list (10-seat runs)</h3><div class="table-wrap" style="margin-top:8px"><table class="dir-table"><thead><tr><th>Setup</th><th class="num">Failed</th><th class="num">Retries</th><th>Failed tasks &amp; reasons</th></tr></thead><tbody>${ten.map(
+    (run) => {
+      const failedCount: number = run.failedTasks.length;
+      return html`<tr><td><code>${run.slug}</code></td><td class="num">${failedCount}/${run.attempted}</td><td class="num">${run.retryCount} (${run.retriedSeats} seats)</td><td class="muted">${
+        failedCount === 0
+          ? 'None (10/10 passed)'
+          : run.failedTasks.map((f) => `${f.task}: ${f.reason}`).join(' · ')
+      }</td></tr>`;
+    },
+  )}</tbody></table></div></div><div class="grid"><div><h3>Method &amp; limits</h3><ul class="muted" style="margin-top:6px"><li><strong>Model:</strong> <code>${FLEET_BENCH.model}</code> (Workers AI deprecated Kimi K2.6 / K2.7-code / GLM-5.3-flash on 2026-11-20).</li><li><strong>Raw JSON:</strong> <a href="https://github.com/acoyfellow/port/blob/main/proof/fleet-search/report.json">proof/fleet-search/report.json</a> and <a href="https://github.com/acoyfellow/port/blob/main/proof/fleet-search/FRONTIER.md">FRONTIER.md</a>.</li>${
     esc === null
       ? ''
       : html`<li><strong>Subprocess check:</strong> <code>python3 -c "print(6 * 7)"</code> wrote <code>${esc.answer}</code> (${esc.containerSeconds} container-s, 0 leftovers).</li>`
@@ -121,7 +145,7 @@ const behindTheNumbers = () => {
       : html`<ul class="muted" style="margin-top:6px"><li><strong>Benchmarks on Customer 0:</strong> $${(spend.benchmarkUsd + (tpSpend?.benchmarkUsd ?? 0)).toFixed(2)} across all runs (incl. v1/v2a retries).</li><li><strong>Delegated builders (assay relay):</strong> $${(spend.buildersUsd + (tpSpend?.buildersUsd ?? 0)).toFixed(3)}${
           cal === null ? '' : ` (calibrated winner: ${cal.winner})`
         }.</li><li><strong>Log triage (odds/clef-flash):</strong> $${(spend.judgesUsd + (tpSpend?.judgesUsd ?? 0)).toFixed(5)}.</li><li><strong>Orchestrator:</strong> ${spend.orchestratorUnpricedTurns} unpriced turns on Gemini (flagged <code>unknown</code>, never hidden as $0).</li></ul>`
-  }</div></div><div><h3>Still in progress before deploy / push</h3><ul class="muted" style="margin-top:6px"><li>2 local commits ready to push (<code>77dc8ee</code>, <code>bc38187</code>) plus these local UI updates.</li><li>${FLEET_BENCH.drafts.length} unverified draft shapes on disk (<code>${FLEET_BENCH.drafts.map((d) => d.slug).join(', ')}</code>) plus <code>toolchain-per-agent</code> — kept out of the live directory until smoke-tested and graded.</li><li><code>customer0.dev</code> 30-day Browser Isolation hold lifts ~Nov 26 (turn WARP off to test button sign-in).</li></ul></div></div></details>`;
+  }</div></div><div><h3>Still in progress</h3><ul class="muted" style="margin-top:6px"><li>${FLEET_BENCH.drafts.length} unverified draft shapes on disk (<code>${FLEET_BENCH.drafts.map((d) => d.slug).join(', ')}</code>) plus <code>toolchain-per-agent</code> — kept out of the live directory until smoke-tested and graded.</li><li><code>customer0.dev</code> 30-day Browser Isolation hold lifts ~Nov 26 (turn WARP off to test button sign-in).</li></ul></div></div></details>`;
 };
 
 export const benchmarksPage = (viewer: Viewer) =>

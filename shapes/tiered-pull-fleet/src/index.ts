@@ -37,7 +37,8 @@ const WORST_CASE_PER_SEAT_USD = 0.25;
 const WORKSPACE = '/workspace';
 const SEED = 'seed';
 const BOX_PORT = 8080;
-const BOOT_TRIES = 90;
+const BOOT_TRIES = 450;
+const BOOT_POLL_MS = 200;
 const FLEET_NAME = 'fleet';
 const NAME = /^[a-z0-9-]{1,64}$/;
 
@@ -53,12 +54,20 @@ export class Vessel extends DurableObject<Env> {
   async #port() {
     const container = this.ctx.container;
     if (container === undefined) throw new Error('tiered-pull vessel has no container');
-    if (!container.running) container.start({ enableInternet: true });
+    const cold = !container.running;
+    const bootStarted = Date.now();
+    if (cold) container.start({ enableInternet: true });
     const port = container.getTcpPort(BOX_PORT);
     for (let attempt = 0; attempt < BOOT_TRIES; attempt++) {
       const reply = await port.fetch('http://box/').catch(() => undefined);
-      if (reply?.ok === true) return port;
-      await pause(1000);
+      if (reply?.ok === true) {
+        if (cold) {
+          const coord = this.env.COORDINATOR.get(this.env.COORDINATOR.idFromName(FLEET_NAME));
+          await coord.recordColdStart(Math.max(1, Date.now() - bootStarted));
+        }
+        return port;
+      }
+      await pause(BOOT_POLL_MS);
     }
     throw new Error('tiered-pull vessel never answered');
   }
@@ -80,6 +89,11 @@ export class Coordinator extends DurableObject<Env> {
     worstCasePerSeatUsd: WORST_CASE_PER_SEAT_USD,
     maxRetries: MAX_RETRIES,
   });
+  #coldStartsMs: number[] = [];
+
+  recordColdStart(elapsedMs: number) {
+    this.#coldStartsMs.push(Math.max(1, Math.round(elapsedMs)));
+  }
 
   async submit(agent: string, payload: TaskPayload, weight = 0) {
     const result = this.#state.submit({ agent, weight, payload, nowMs: Date.now() });
@@ -155,8 +169,8 @@ export class Coordinator extends DurableObject<Env> {
     return this.#state.assignmentOf(agent);
   }
 
-  metrics(): TieredPullMetrics {
-    return this.#state.metrics();
+  metrics(): TieredPullMetrics & { readonly coldStartsMs: readonly number[] } {
+    return { ...this.#state.metrics(), coldStartsMs: [...this.#coldStartsMs] };
   }
 }
 

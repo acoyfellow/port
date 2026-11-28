@@ -36,7 +36,7 @@ const howItWorks = html`<section class="blueprint" aria-labelledby="how"><div cl
 )}</ol></section>`;
 
 const fleetCallout = () =>
-  html`<section class="card" style="margin-bottom:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><strong>Running 10 agents at once? Start with our measured fleet winners.</strong><p class="muted" style="margin-top:4px">We tested 6 fleet setups on Cloudflare. Putting a 3-wide pull queue with auto-retry over Worker isolates hit 10/10 in 37 container-seconds for 1.3¢ per finished task.</p></div>${linkButton('/benchmarks', { label: 'See the winners →' })}</section>`;
+  html`<section class="card" style="margin-bottom:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><strong>Running 10 agents at once? Start with our measured fleet winners.</strong><p class="muted" style="margin-top:4px">We tested 6 fleet setups on Cloudflare with cold-start p95, retry counts, and full failed-task lists. A 3-wide pull queue over Worker isolates hit 9/10 in 9.1 container-seconds for 0.9¢/task.</p></div>${linkButton('/benchmarks', { label: 'See the winners →' })}</section>`;
 
 export const homePage = (viewer: Viewer, sort: Sort = { key: '', dir: 'asc' }) =>
   page({

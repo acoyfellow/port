@@ -67,6 +67,20 @@ export type EvalAll = {
   readonly on: string;
 };
 
+export type ColdStartStats = {
+  readonly count: number;
+  readonly samplesMs: readonly number[];
+  readonly p50Ms: number | null;
+  readonly p95Ms: number | null;
+  readonly maxMs: number | null;
+};
+
+export type FailedSeat = {
+  readonly seat: number;
+  readonly task: string;
+  readonly reason: string;
+};
+
 export type FleetBenchRun = {
   readonly seats: number;
   readonly passed: number;
@@ -80,6 +94,10 @@ export type FleetBenchRun = {
   readonly projectedInfraUsd: number;
   readonly totalUsdPerOk: number | null;
   readonly sweptClean: boolean;
+  readonly retryCount: number;
+  readonly retriedSeats: number;
+  readonly coldStart: ColdStartStats | null;
+  readonly failedTasks: readonly FailedSeat[];
   readonly isolateCommands?: number;
   readonly totalCommands?: number;
 };

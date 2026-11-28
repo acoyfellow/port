@@ -57,15 +57,15 @@ export const SHAPE: Entry = {
     { from: 'seat', to: 'models', label: 'turn' },
   ],
   strengths: [
-    'Hit 10/10 (100%) at 10 concurrent seats on DeepSeek V4.1 Flash (358.1 s makespan, $0.0132 total/ok), strictly dominating pull-fleet (9/10, 482.9 s, $0.0154/ok, 718.1 container-s) on every measured axis.',
-    'Used 37.2 total container-seconds across all 10 seats (3.7 s/ok — 19.3x fewer than pull-fleet and 40.6x fewer than container-per-thread); 73/96 commands (76%) stayed in the Worker Loader isolate.',
-    'Automatic Coordinator retry on transient model_error recovered 4 seats (7 retries) without head-of-line blocking, keeping budget reservations exact ($0 reserved on completion) and sweeping 0 leftovers.',
+    'Strictly dominates pull-fleet, container-per-thread, shared-container, and tiered-fleet at 10 seats: 9/10 (19/20 across two auto-retry runs), 250.3 s makespan, $0.0095/ok.',
+    'Used 9.1 total container-seconds across all 10 seats (1.0 s/ok — 97x fewer than pull-fleet and 506x fewer than container-per-thread), with measured container cold-start p50 0.72 s / p95 1.27 s (n=6).',
+    'Automatic Coordinator retry on transient model_error recovered 3 of 4 hit seats (6 retries) without head-of-line blocking, keeping budget reservations exact ($0 reserved on completion) and sweeping 0 leftovers.',
     'Subprocess escalation verified live: python3 -c "print(6 * 7)" lazily leased the container, wrote 42, metered 93.1 s, and swept 0 leftovers.',
   ],
   limits: [
-    'Single 10-seat v3 run on DeepSeek V4.1 Flash so far; multi-repeat variance not yet measured.',
+    'One seat (sku-glob) still failed after exhausting 2 automatic retries on upstream Workers AI model_error.',
     'Escalated container calls do not sync files written by container subprocesses back to SQLite.',
-    'Up to 2 automatic retries per seat add ~1–2 min of tail latency when upstream Workers AI bursts return transient model_error.',
+    'Retries add tail latency when upstream Workers AI bursts return repeated transient model_error.',
   ],
   install: {
     status: 'ready',

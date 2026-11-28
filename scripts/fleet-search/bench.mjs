@@ -299,6 +299,26 @@ const main = async () => {
     if (mode === 'pull-fleet' || slug === 'tiered-fleet') {
       fleetMetrics = await retrying(slug, auth, 'GET', '/fleet/metrics', undefined, 5).catch(() => null);
     }
+    if (mode === 'standard' && usesContainer) {
+      const probed = await Promise.all(
+        trials
+          .filter((row) => row.passed || row.usd > 0)
+          .map((row) =>
+            retrying(slug, auth, 'GET', `/probe?agent=${row.agent}`, undefined, 1).catch(() => null),
+          ),
+      );
+      const samples = [];
+      for (const item of probed) {
+        const csv = item?.coldStartsCsv ?? item?.facts?.coldStartsCsv;
+        if (typeof csv === 'string' && csv.length > 0) {
+          for (const part of csv.split(',')) {
+            const ms = Number(part);
+            if (Number.isFinite(ms) && ms > 0) samples.push(Math.round(ms));
+          }
+        }
+      }
+      if (samples.length > 0) fleetMetrics = { ...(fleetMetrics ?? {}), coldStartsMs: samples };
+    }
   } catch (error) {
     runError = error;
   } finally {
@@ -331,6 +351,25 @@ const main = async () => {
       }
       const rate = INSTANCE_RATES[instanceType] ?? INSTANCE_RATES.basic;
       const projectedInfraUsd = containerSeconds * rate + seatSeconds * 0.125 * DO_GB_SEC_RATE;
+      const rawColdStarts = Array.isArray(fleetMetrics?.coldStartsMs)
+        ? fleetMetrics.coldStartsMs
+            .map((v) => Math.round(Number(v)))
+            .filter((v) => Number.isFinite(v) && v > 0)
+            .sort((a, b) => a - b)
+        : [];
+      const pct = (arr, q) =>
+        arr.length === 0 ? null : arr[Math.min(arr.length - 1, Math.ceil(arr.length * q) - 1)];
+      const coldStart = {
+        count: rawColdStarts.length,
+        samplesMs: rawColdStarts,
+        p50Ms: pct(rawColdStarts, 0.5),
+        p95Ms: pct(rawColdStarts, 0.95),
+        maxMs: rawColdStarts.length === 0 ? null : rawColdStarts[rawColdStarts.length - 1],
+      };
+      const retries = {
+        retriedSeats: Number.isFinite(fleetMetrics?.retriedSeats) ? fleetMetrics.retriedSeats : 0,
+        totalRetries: Number.isFinite(fleetMetrics?.totalRetries) ? fleetMetrics.totalRetries : 0,
+      };
       const record = {
         version: 1,
         at: new Date().toISOString(),
@@ -342,6 +381,8 @@ const main = async () => {
           !((slug === 'tiered-fleet' || slug === 'tiered-pull-fleet') && containerSeconds === 0),
         instanceType: usesContainer ? instanceType : 'none',
         coldStartS,
+        coldStart,
+        retries,
         makespanMs,
         containerSeconds: Number(containerSeconds.toFixed(2)),
         containerSecondsSource,
